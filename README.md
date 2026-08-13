@@ -20,3 +20,11 @@ illustrative placeholders.
 
 - [`assets/rf-jammer-concept-viz.png`](assets/rf-jammer-concept-viz.png) — rendered concept visualization (presentation-ready image).
 - [`assets/rf-jammer-concept-viz.html`](assets/rf-jammer-concept-viz.html) — source (vector SVG) for the visualization; open in a browser to view or re-render.
+
+## Tools
+
+- [`tools/wifi-deauth-monitor/`](tools/wifi-deauth-monitor/) — receive-only Python scripts for defensively monitoring your own Wi-Fi network: a deauth/disassoc flood detector and a channel-congestion scanner. Neither transmits, injects, or jams anything.
+
+## Docs
+
+- [`docs/network-hardening-checklist.md`](docs/network-hardening-checklist.md) — practical checklist for securing your router, Wi-Fi, and connected devices.
