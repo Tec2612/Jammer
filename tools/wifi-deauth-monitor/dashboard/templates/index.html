@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wi-Fi Deauth Monitor</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #12172a; --border: #232a44;
+    --text: #e5e9f5; --muted: #8a97ad;
+    --green: #39e08a; --amber: #ffbb33; --red: #ff5d5d; --cyan: #41e0ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font-family: -apple-system, Helvetica, Arial, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .disclaimer {
+    border: 1px solid var(--amber); background: #2a2210; color: #ffd580;
+    padding: 8px 14px; border-radius: 8px; font-size: 12.5px; margin-bottom: 20px;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .badge {
+    font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    letter-spacing: 0.5px;
+  }
+  .badge.live { background: #0a3a24; color: var(--green); border: 1px solid var(--green); }
+  .badge.demo { background: #3a2f0a; color: var(--amber); border: 1px solid var(--amber); }
+  .row { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: none; }
+  .bar-track { flex: 1; background: #1a2038; border-radius: 4px; height: 8px; margin: 0 10px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--cyan); }
+  .alert-item { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: #2a1010; border: 1px solid var(--red); margin-bottom: 8px; }
+  .alert-item .t { color: var(--muted); font-size: 11px; }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 10px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+  .footer { color: var(--muted); font-size: 11.5px; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<h1>Wi-Fi Deauth Monitor</h1>
+<div class="sub">Local dashboard &middot; receive-only &middot; monitors your own network</div>
+<div class="disclaimer">
+  This dashboard only visualizes frames/scans already captured by your adapter. It never transmits, injects, or jams. Panels marked <strong>DEMO</strong> show simulated data because no real interface was provided at startup.
+</div>
+
+<div class="grid">
+
+  <div class="panel">
+    <h2>Deauth / Disassoc Activity <span id="deauth-badge" class="badge demo">DEMO</span></h2>
+    <div id="live-counts"><div class="empty">Waiting for data&hellip;</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Alerts <span id="alert-count" class="badge live" style="background:#1a2038;color:var(--muted);border-color:var(--border);">0</span></h2>
+    <div id="alerts"><div class="empty">No alerts yet.</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Channel Congestion <span id="scan-badge" class="badge demo">DEMO</span></h2>
+    <div id="channels"><div class="empty">Waiting for scan&hellip;</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Strongest Access Points</h2>
+    <table>
+      <thead><tr><th>SSID</th><th>Ch</th><th>dBm</th></tr></thead>
+      <tbody id="top-aps"><tr><td class="empty" colspan="3">Waiting for scan&hellip;</td></tr></tbody>
+    </table>
+  </div>
+
+</div>
+
+<div class="footer">Polling /api/status every 2s. Uptime: <span id="uptime">0s</span></div>
+
+<script>
+function fmtTime(ts) {
+  const d = new Date(ts * 1000);
+  return d.toLocaleTimeString();
+}
+
+async function refresh() {
+  let data;
+  try {
+    const res = await fetch('/api/status');
+    data = await res.json();
+  } catch (e) {
+    return;
+  }
+
+  document.getElementById('deauth-badge').textContent = data.deauth_mode.toUpperCase();
+  document.getElementById('deauth-badge').className = 'badge ' + data.deauth_mode;
+  document.getElementById('scan-badge').textContent = data.scan_mode.toUpperCase();
+  document.getElementById('scan-badge').className = 'badge ' + data.scan_mode;
+  document.getElementById('uptime').textContent = Math.round(data.uptime) + 's';
+
+  const counts = Object.entries(data.live_counts || {});
+  const countsEl = document.getElementById('live-counts');
+  if (counts.length === 0) {
+    countsEl.innerHTML = '<div class="empty">No deauth/disassoc frames observed in the current window.</div>';
+  } else {
+    const max = Math.max(...counts.map(c => c[1]), 1);
+    countsEl.innerHTML = counts.map(([key, n]) => {
+      const [src, dst, bssid] = key.split('|');
+      const pct = Math.min(100, (n / max) * 100);
+      return `<div class="row"><span>${src} &rarr; ${dst}</span>
+        <span class="bar-track"><span class="bar-fill" style="width:${pct}%"></span></span>
+        <span>${n}</span></div>`;
+    }).join('');
+  }
+
+  const alerts = data.alerts || [];
+  document.getElementById('alert-count').textContent = alerts.length;
+  const alertsEl = document.getElementById('alerts');
+  alertsEl.innerHTML = alerts.length === 0
+    ? '<div class="empty">No alerts yet.</div>'
+    : alerts.slice(0, 15).map(a => `
+        <div class="alert-item">
+          <div class="t">${fmtTime(a.time)}</div>
+          <strong>${a.count} ${a.kind} frames</strong> &mdash; ${a.src} &rarr; ${a.dst} (bssid ${a.bssid})
+        </div>`).join('');
+
+  const channels = data.channels || [];
+  const chEl = document.getElementById('channels');
+  if (channels.length === 0) {
+    chEl.innerHTML = '<div class="empty">No scan data yet.</div>';
+  } else {
+    const max = Math.max(...channels.map(c => c.count), 1);
+    chEl.innerHTML = channels.map(c => {
+      const pct = Math.min(100, (c.count / max) * 100);
+      return `<div class="row"><span>Ch ${c.channel}</span>
+        <span class="bar-track"><span class="bar-fill" style="width:${pct}%"></span></span>
+        <span>${c.count}</span></div>`;
+    }).join('');
+  }
+
+  const topAps = data.top_aps || [];
+  const apsEl = document.getElementById('top-aps');
+  apsEl.innerHTML = topAps.length === 0
+    ? '<tr><td class="empty" colspan="3">No scan data yet.</td></tr>'
+    : topAps.map(ap => `<tr><td>${ap.ssid}</td><td>${ap.channel}</td><td>${ap.signal_dbm}</td></tr>`).join('');
+}
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+
+</body>
+</html>

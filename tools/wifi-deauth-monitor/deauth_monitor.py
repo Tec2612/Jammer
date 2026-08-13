@@ -23,17 +23,24 @@ except ImportError:
     sys.exit("scapy is required: pip install -r requirements.txt")
 
 
+def _dot11_key(pkt):
+    dot11 = pkt[Dot11]
+    return (dot11.addr2, dot11.addr1, dot11.addr3)  # src, dst, bssid
+
+
 class DeauthMonitor:
-    def __init__(self, window_seconds: float, threshold: int):
+    def __init__(self, window_seconds: float, threshold: int, on_alert=None, key_fn=None):
         self.window_seconds = window_seconds
         self.threshold = threshold
         self.events = defaultdict(deque)
         self.last_alert = {}
-
-    @staticmethod
-    def _key(pkt):
-        dot11 = pkt[Dot11]
-        return (dot11.addr2, dot11.addr1, dot11.addr3)  # src, dst, bssid
+        # Optional callback(src, dst, bssid, kind, count) invoked instead of
+        # printing -- lets other tools (e.g. the dashboard) reuse this same
+        # detection logic.
+        self.on_alert = on_alert
+        # Optional pkt -> (src, dst, bssid) extractor, so callers can feed in
+        # synthetic packets (e.g. for a demo mode) without a real Dot11 layer.
+        self.key_fn = key_fn or _dot11_key
 
     def handle(self, pkt):
         if not pkt.haslayer(Dot11):
@@ -44,7 +51,7 @@ class DeauthMonitor:
             return
 
         now = time.time()
-        key = self._key(pkt)
+        key = self.key_fn(pkt)
         q = self.events[key]
         q.append(now)
         while q and now - q[0] > self.window_seconds:
@@ -54,10 +61,13 @@ class DeauthMonitor:
             self.last_alert[key] = now
             src, dst, bssid = key
             kind = "deauth" if is_deauth else "disassoc"
-            print(
-                f"[ALERT] {len(q)} {kind} frames in {self.window_seconds:.0f}s "
-                f"-- src={src} dst={dst} bssid={bssid} (possible deauth attack)"
-            )
+            if self.on_alert:
+                self.on_alert(src, dst, bssid, kind, len(q))
+            else:
+                print(
+                    f"[ALERT] {len(q)} {kind} frames in {self.window_seconds:.0f}s "
+                    f"-- src={src} dst={dst} bssid={bssid} (possible deauth attack)"
+                )
 
 
 def main():

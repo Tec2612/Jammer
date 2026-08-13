@@ -17,6 +17,10 @@ analyzer app), which is legal everywhere ordinary Wi-Fi scanning is.
   nearby access points are on each channel, so you can spot congestion and
   pick a cleaner channel for your router. Works in ordinary managed mode —
   no special adapter needed.
+- **`dashboard/`** — a local live web dashboard that visualizes both tools in
+  a browser instead of a terminal (live alert feed, per-pair frame-rate
+  bars, channel congestion chart, top APs). See
+  [`dashboard/README.md`](dashboard/README.md).
 
 ## Setup
 
